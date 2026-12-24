@@ -7393,8 +7393,9 @@ handle_svccmd_unbind(struct svccmd *target, UNUSED_ARG(void *extra)) {
 static CHANSERV_FUNC(cmd_set)
 {
     struct svccmd *subcmd;
-    char buf[MAXLEN];
+    char buf[MAXLEN], *option;
     unsigned int ii;
+    int result;
 
     /* Check if we need to (re-)initialize set_shows_list. */
     if(!set_shows_list.used)
@@ -7445,9 +7446,12 @@ static CHANSERV_FUNC(cmd_set)
         return 0;
     }
 
-    argv[0] = "";
+    /* The caller logs argv: put the option back, as buf ends with us. */
+    option = argv[1];
     argv[1] = buf;
-    return subcmd->command->func(user, channel, argc - 1, argv + 1, subcmd);
+    result = subcmd->command->func(user, channel, argc - 1, argv + 1, subcmd);
+    argv[1] = option;
+    return result;
 }
 
 static int
