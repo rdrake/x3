@@ -459,7 +459,7 @@ vsend_message(const char *dest, struct userNode *src, struct handle_info *handle
     static struct string_buffer input;
     unsigned int size, ipos, pos, length, chars_sent, use_color;
     unsigned int expand_ipos, newline_ipos;
-    char line[MAX_LINE_SIZE];
+    char line[MAX_LINE_SIZE+1];
     struct service *service;
     static char* trigger = NULL;
 
@@ -489,10 +489,10 @@ vsend_message(const char *dest, struct userNode *src, struct handle_info *handle
 	msg_type |= (HANDLE_FLAGGED(handle, USE_PRIVMSG) ? 1 : 0);
 	use_color = HANDLE_FLAGGED(handle, MIRC_COLOR);
         size = handle->screen_width;
-        if (size > sizeof(line))
-            size = sizeof(line);
+        if (size > MAX_LINE_SIZE)
+            size = MAX_LINE_SIZE;
     } else {
-        size = sizeof(line);
+        size = MAX_LINE_SIZE;
         use_color = 1;
     }
     if (!size || !(msg_type & MSG_TYPE_MULTILINE))
@@ -547,9 +547,11 @@ vsend_message(const char *dest, struct userNode *src, struct handle_info *handle
             pos -= ipos - new_ipos;
             if (new_ipos == newline_ipos) {
                 /* Single word was too big to fit on one line; skip
-                 * forward to its end and print it as a whole.
+                 * forward to its end and print it as a whole, or as
+                 * much of it as the longest line takes.
                  */
-                while (input.list[new_ipos]
+                while ((pos < MAX_LINE_SIZE)
+                       && input.list[new_ipos]
                        && (input.list[new_ipos] != ' ')
                        && (input.list[new_ipos] != '\n')
                        && (input.list[new_ipos] != '$'))
