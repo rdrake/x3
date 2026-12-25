@@ -195,6 +195,10 @@ static const struct message_entry msgtab[] = {
     { "NSMSG_PASSWORD_ACCOUNT", "Your password may not be the same as your account name." },
     { "NSMSG_PASSWORD_DICTIONARY", "Your password is too simple. You must choose a password that is not just a word or name." },
     { "NSMSG_PASSWORD_READABLE", "Your password must have at least %lu digit(s), %lu capital letter(s), and %lu lower-case letter(s)." },
+    { "NSMSG_LDAP_NOT_DELETED", "The directory entry named $b%s$b belongs to someone else now; the account was unregistered and the entry was left alone." },
+    { "NSMSG_LDAP_NOT_RENAMED", "The directory entry named $b%s$b belongs to someone else now; only the account was renamed, and the entry was left alone." },
+    { "NSMSG_LDAP_NAME_TAKEN", "The account name $b%s$b is already taken in the directory. If it is yours, log in with $bAUTH$b instead." },
+    { "NSMSG_LDAP_NOT_OURS", "The directory entry with this account's name belongs to someone else now, so nothing was changed. Please contact network staff." },
     { "NSMSG_LDAP_FAIL", "There was a problem in contacting the account server (ldap): %s. Please try again later." },
     { "NSMSG_LDAP_IDENTITY_MISMATCH", "This account name belongs to a registration that no longer exists. Your credentials are valid, but they are not the ones this account was created with, so it cannot be opened. Please contact network staff." },
     { "NSMSG_LDAP_IDENTITY_UNVERIFIED", "The account server could not confirm that this account is yours. Please try again later." },
@@ -706,28 +710,111 @@ free_handle_info(void *vhi)
     free(hi);
 }
 
-static void set_user_handle_info(struct userNode *user, struct handle_info *hi, int stamp);
+#ifdef WITH_LDAP
+#ifndef LDAP_ASSERTION_FAILED
+#define LDAP_ASSERTION_FAILED 0x7A
+#endif
+
+/* X3 writes to the directory entry that ldap_dn_fmt names with the handle's
+ * name.  Once that name has been deleted from the directory and registered
+ * again, the entry is someone else's, and a write would change the new
+ * owner's password, email address, oper level or name, or delete them.
+ *
+ * So a handle bound to an entry (ldap_uuid) writes only while the entry at
+ * its name is still that one, as read by the admin DN the write will use: LDAP_SUCCESS then, or when the handle is not
+ * bound (nothing to compare with, as before binding existed);
+ * LDAP_ASSERTION_FAILED when the entry is another one; and the read's error
+ * when the entry cannot be read, so that an unreadable entry is not written.
+ *
+ * The read and the write are two operations; an entry replaced between them
+ * is not caught, which needs a delete and an add in that window. */
+static int
+nickserv_ldap_entry_is_ours(struct handle_info *hi, const char *what)
+{
+    char *uuid = NULL;
+    int rc;
+
+    if (!nickserv_conf.ldap_enable || !hi->ldap_uuid
+        || !(nickserv_conf.ldap_field_uuid && *nickserv_conf.ldap_field_uuid))
+        return LDAP_SUCCESS;
+    rc = ldap_get_entry_uuid(hi->handle, &uuid, NULL);
+    switch (nsident_dir_decide(hi->ldap_uuid, uuid)) {
+    case NSIDENT_DIR_OK:
+        free(uuid);
+        return LDAP_SUCCESS;
+    case NSIDENT_DIR_MISMATCH:
+        log_module(NS_LOG, LOG_WARNING, "LDAP identity binding: not writing %s for account %s -- "
+                   "the directory entry with that name is %s, but the account is bound to %s.",
+                   what, hi->handle, uuid, hi->ldap_uuid);
+        free(uuid);
+        return LDAP_ASSERTION_FAILED;
+    default:
+        break;
+    }
+    free(uuid);
+    if (rc == LDAP_SUCCESS)
+        rc = LDAP_NO_SUCH_ATTRIBUTE;
+    log_module(NS_LOG, LOG_WARNING, "LDAP identity binding: not writing %s for account %s -- "
+               "cannot read %s of the entry with that name (%s); the account is bound to %s.",
+               what, hi->handle, nickserv_conf.ldap_field_uuid, ldap_err2string(rc), hi->ldap_uuid);
+    return rc;
+}
+
+/* The message key for a failed LDAP write: the refusal above gets its own. */
+#define NICKSERV_LDAP_FAIL_KEY(key, rc) ((rc) == LDAP_ASSERTION_FAILED ? "NSMSG_LDAP_NOT_OURS" : (key))
 
 static int
-nickserv_unregister_handle(struct handle_info *hi, struct userNode *notify, struct userNode *bot)
+nickserv_ldap_modify(struct handle_info *hi, const char *password, const char *email)
+{
+    int rc = nickserv_ldap_entry_is_ours(hi, password ? "a password" : "an email address");
+    return rc != LDAP_SUCCESS ? rc : ldap_do_modify(hi->handle, password, email);
+}
+#endif
+
+static void set_user_handle_info(struct userNode *user, struct handle_info *hi, int stamp);
+
+#ifdef WITH_LDAP
+/* Delete the account's directory entry, before the account goes.  Returns
+ * false, having told notify, when the account must stay because the entry
+ * could not be checked or deleted; true when it is gone, was not there, or
+ * is someone else's (left alone). */
+static int
+nickserv_ldap_delete_entry(struct handle_info *hi, struct userNode *notify, struct userNode *bot)
+{
+    int rc;
+
+    if(!(nickserv_conf.ldap_enable && nickserv_conf.ldap_admin_dn))
+        return true;
+    rc = nickserv_ldap_entry_is_ours(hi, "a delete");
+    if (rc == LDAP_ASSERTION_FAILED) {
+        /* The entry is someone else's: leave it alone. */
+        if(notify)
+            send_message(notify, bot, "NSMSG_LDAP_NOT_DELETED", hi->handle);
+        return true;
+    }
+    if (rc == LDAP_NO_SUCH_OBJECT) {
+        /* A bound account whose entry is gone: nothing of its own to
+         * delete, and an entry added under the name from now on is not
+         * its own either. */
+        return true;
+    }
+    if (rc == LDAP_SUCCESS)
+        rc = ldap_delete_account(hi->handle);
+    if (rc == LDAP_SUCCESS)
+        return true;
+    if(notify)
+        send_message(notify, bot, "NSMSG_LDAP_FAIL", ldap_err2string(rc));
+    return rc == LDAP_NO_SUCH_OBJECT; /* if theres noone there to delete, its kinda ok, right ?:) */
+}
+#endif
+
+/* Everything but the directory: see nickserv_unregister_handle(). */
+static void
+nickserv_unregister_handle_local(struct handle_info *hi, struct userNode *notify, struct userNode *bot)
 {
     unsigned int n;
     struct userNode *uNode;
 
-#ifdef WITH_LDAP
-    if(nickserv_conf.ldap_enable && nickserv_conf.ldap_admin_dn) {
-        int rc;
-        if(nickserv_conf.ldap_enable && nickserv_conf.ldap_admin_dn) {
-            if( (rc = ldap_delete_account(hi->handle)) != LDAP_SUCCESS) {
-               if(notify) {
-                    send_message(notify, bot, "NSMSG_LDAP_FAIL", ldap_err2string(rc));
-               }
-               if(rc != LDAP_NO_SUCH_OBJECT)
-                 return false; /* if theres noone there to delete, its kinda ok, right ?:) */
-            }
-        }
-    }
-#endif
     for (n=0; n<unreg_func_used; n++)
         unreg_func_list[n](notify, hi, unreg_func_list_extra[n]);
     while (hi->users) {
@@ -747,6 +834,16 @@ nickserv_unregister_handle(struct handle_info *hi, struct userNode *notify, stru
         SyncLog("UNREGISTER %s", hi->handle);
 
     dict_remove(nickserv_handle_dict, hi->handle);
+}
+
+static int
+nickserv_unregister_handle(struct handle_info *hi, struct userNode *notify, struct userNode *bot)
+{
+#ifdef WITH_LDAP
+    if (!nickserv_ldap_delete_entry(hi, notify, bot))
+        return false;
+#endif
+    nickserv_unregister_handle_local(hi, notify, bot);
     return true;
 }
 
@@ -1361,8 +1458,10 @@ nickserv_bind_ldap_entry(struct handle_info *hi)
 }
 #endif
 
+/** @param entry_may_exist A directory entry with the name may be there
+ * already: an account made at its owner's directory login, or by an oper. */
 static struct handle_info*
-nickserv_register(struct userNode *user, struct userNode *settee, const char *handle, const char *passwd, int no_auth)
+nickserv_register(struct userNode *user, struct userNode *settee, const char *handle, const char *passwd, int no_auth, int entry_may_exist)
 {
     struct handle_info *hi;
     struct nick_info *ni;
@@ -1391,14 +1490,20 @@ nickserv_register(struct userNode *user, struct userNode *settee, const char *ha
 #ifdef WITH_LDAP
     /* When ldap_writeback is enabled, add new registrations to LDAP.
      * If the user already exists in LDAP (e.g., from LDAP login flow),
-     * LDAP_ALREADY_EXISTS is returned and we continue normally.
+     * LDAP_ALREADY_EXISTS is returned and we continue normally, unless the
+     * caller asked for a new entry.
      */
     if(nickserv_conf.ldap_enable && nickserv_conf.ldap_admin_dn && nickserv_conf.ldap_writeback) {
         int rc;
         rc = ldap_do_add(handle, (no_auth || !passwd ? NULL : crypted), NULL);
+        if(LDAP_ALREADY_EXISTS == rc && !entry_may_exist) {
+           if(user)
+             send_message(user, nickserv, "NSMSG_LDAP_NAME_TAKEN", handle);
+           return 0;
+        }
         if(LDAP_SUCCESS != rc && LDAP_ALREADY_EXISTS != rc ) {
            if(user)
-             send_message(user, nickserv, "NSMSG_LDAP_FAIL", ldap_err2string(rc));
+             send_message(user, nickserv, NICKSERV_LDAP_FAIL_KEY("NSMSG_LDAP_FAIL", rc), ldap_err2string(rc));
            return 0;
         }
     }
@@ -1722,7 +1827,23 @@ static NICKSERV_FUNC(cmd_register)
         weblink = 1;
     else
         weblink = 0;
-    if (!(hi = nickserv_register(user, user, argv[1], password, no_auth)))
+#ifdef WITH_LDAP
+    /* A directory entry with this name is someone's already; registering
+     * would write the registrant's credentials into it.  Its owner logs in
+     * with AUTH instead. */
+    if(nickserv_conf.ldap_enable && nickserv_conf.ldap_admin_dn && nickserv_conf.ldap_writeback) {
+        int rc = ldap_entry_exists(argv[1]);
+        if (rc == LDAP_SUCCESS) {
+            reply("NSMSG_LDAP_NAME_TAKEN", argv[1]);
+            return 0;
+        }
+        if (rc != LDAP_NO_SUCH_OBJECT) {
+            reply("NSMSG_LDAP_FAIL", ldap_err2string(rc));
+            return 0;
+        }
+    }
+#endif
+    if (!(hi = nickserv_register(user, user, argv[1], password, no_auth, 0)))
         return 0;
     /* Add any masks they should get. */
     if (nickserv_conf.default_hostmask) {
@@ -1744,10 +1865,10 @@ static NICKSERV_FUNC(cmd_register)
 #ifdef WITH_LDAP
         if(nickserv_conf.ldap_enable && nickserv_conf.ldap_admin_dn && nickserv_conf.ldap_writeback) {
             int rc;
-            if((rc = ldap_do_modify(hi->handle, NULL, email_addr)) != LDAP_SUCCESS) {
+            if((rc = nickserv_ldap_modify(hi, NULL, email_addr)) != LDAP_SUCCESS) {
                 /* Falied to update email in ldap, but still
                  * updated it here.. what should we do? */
-               reply("NSMSG_LDAP_FAIL_EMAIL", ldap_err2string(rc));
+               reply(NICKSERV_LDAP_FAIL_KEY("NSMSG_LDAP_FAIL_EMAIL", rc), ldap_err2string(rc));
             } else {
                 nickserv_set_email_addr(hi, email_addr);
             }
@@ -1850,17 +1971,17 @@ static NICKSERV_FUNC(cmd_oregister)
         }
     }
 
-    if (!(hi = nickserv_register(user, settee, account, pass, 0))) {
+    if (!(hi = nickserv_register(user, settee, account, pass, 0, 1))) {
         return 0; /* error reply handled by above */
     }
     if (email) {
 #ifdef WITH_LDAP
         if(nickserv_conf.ldap_enable && nickserv_conf.ldap_admin_dn && nickserv_conf.ldap_writeback) {
             int rc;
-            if((rc = ldap_do_modify(hi->handle, NULL, email)) != LDAP_SUCCESS) {
+            if((rc = nickserv_ldap_modify(hi, NULL, email)) != LDAP_SUCCESS) {
                 /* Falied to update email in ldap, but still
                  * updated it here.. what should we do? */
-               reply("NSMSG_LDAP_FAIL_EMAIL", ldap_err2string(rc));
+               reply(NICKSERV_LDAP_FAIL_KEY("NSMSG_LDAP_FAIL_EMAIL", rc), ldap_err2string(rc));
             } else {
                 nickserv_set_email_addr(hi, email);
             }
@@ -2695,8 +2816,13 @@ static NICKSERV_FUNC(cmd_rename_handle)
     }
 #ifdef WITH_LDAP
     if(nickserv_conf.ldap_enable && nickserv_conf.ldap_admin_dn) {
-        int rc;
-        if( (rc = ldap_rename_account(hi->handle, argv[2])) != LDAP_SUCCESS) {
+        int rc = nickserv_ldap_entry_is_ours(hi, "a rename");
+        if (rc == LDAP_ASSERTION_FAILED) {
+            /* The entry with the old name is someone else's: rename the
+             * account away from that name and leave the entry alone. */
+            reply("NSMSG_LDAP_NOT_RENAMED", hi->handle);
+        } else if (rc != LDAP_SUCCESS
+                   || (rc = ldap_rename_account(hi->handle, argv[2])) != LDAP_SUCCESS) {
             reply("NSMSG_LDAP_FAIL", ldap_err2string(rc));
             return 0;
         }
@@ -2964,7 +3090,7 @@ struct handle_info *loc_auth(char *sslfp, char *handle, char *password, char *us
             else
                return NULL; /* They dont have a *@* mask so they can't loc */
     
-            if(!(hi = nickserv_register(NULL, NULL, handle, password, 0))) {
+            if(!(hi = nickserv_register(NULL, NULL, handle, password, 0, 1))) {
                return 0; /* couldn't add the user for some reason */
             }
     
@@ -3280,7 +3406,7 @@ static NICKSERV_FUNC(cmd_auth)
             * create the account.
             */
              char *mask;
-             if(!(hi = nickserv_register(user, user, handle, passwd, 0))) {
+             if(!(hi = nickserv_register(user, user, handle, passwd, 0, 1))) {
                 reply("NSMSG_UNABLE_TO_ADD");
                 free(email);
                 return 0; /* couldn't add the user for some reason */
@@ -3573,18 +3699,18 @@ static NICKSERV_FUNC(cmd_odelcookie)
 
     switch (hi->cookie->type) {
     case ACTIVATION:
-        safestrncpy(hi->passwd, hi->cookie->data, sizeof(hi->passwd));
 #ifdef WITH_LDAP
         if(nickserv_conf.ldap_enable && nickserv_conf.ldap_admin_dn && nickserv_conf.ldap_writeback) {
             int rc;
-            if((rc = ldap_do_modify(hi->handle, hi->cookie->data, NULL)) != LDAP_SUCCESS) {
+            if((rc = nickserv_ldap_modify(hi, hi->cookie->data, NULL)) != LDAP_SUCCESS) {
                 /* Falied to update password in ldap, but still
                  * updated it here.. what should we do? */
-               reply("NSMSG_LDAP_FAIL", ldap_err2string(rc));
+               reply(NICKSERV_LDAP_FAIL_KEY("NSMSG_LDAP_FAIL", rc), ldap_err2string(rc));
                return 0;
             }
         }
 #endif
+        safestrncpy(hi->passwd, hi->cookie->data, sizeof(hi->passwd));
         if (nickserv_conf.sync_log)
           SyncLog("ACCOUNTACC %s", hi->handle);
         break;
@@ -3687,10 +3813,10 @@ static NICKSERV_FUNC(cmd_cookie)
 #ifdef WITH_LDAP
         if(nickserv_conf.ldap_enable && nickserv_conf.ldap_admin_dn && nickserv_conf.ldap_writeback) {
             int rc;
-            if((rc = ldap_do_modify(hi->handle, hi->cookie->data, NULL)) != LDAP_SUCCESS) {
+            if((rc = nickserv_ldap_modify(hi, hi->cookie->data, NULL)) != LDAP_SUCCESS) {
                 /* Falied to update email in ldap, but still
                  * updated it here.. what should we do? */
-               reply("NSMSG_LDAP_FAIL", ldap_err2string(rc));
+               reply(NICKSERV_LDAP_FAIL_KEY("NSMSG_LDAP_FAIL", rc), ldap_err2string(rc));
                return 0;
             }
         }
@@ -3705,10 +3831,10 @@ static NICKSERV_FUNC(cmd_cookie)
 #ifdef WITH_LDAP
         if(nickserv_conf.ldap_enable && nickserv_conf.ldap_admin_dn && nickserv_conf.ldap_writeback) {
             int rc;
-            if((rc = ldap_do_modify(hi->handle, hi->cookie->data, NULL)) != LDAP_SUCCESS) {
+            if((rc = nickserv_ldap_modify(hi, hi->cookie->data, NULL)) != LDAP_SUCCESS) {
                 /* Falied to update email in ldap, but still
                  * updated it here.. what should we do? */
-               reply("NSMSG_LDAP_FAIL", ldap_err2string(rc));
+               reply(NICKSERV_LDAP_FAIL_KEY("NSMSG_LDAP_FAIL", rc), ldap_err2string(rc));
                return 0;
             }
         }
@@ -3723,10 +3849,10 @@ static NICKSERV_FUNC(cmd_cookie)
 #ifdef WITH_LDAP
         if(nickserv_conf.ldap_enable && nickserv_conf.ldap_admin_dn && nickserv_conf.ldap_writeback) {
             int rc;
-            if((rc = ldap_do_modify(hi->handle, NULL, hi->cookie->data)) != LDAP_SUCCESS) {
+            if((rc = nickserv_ldap_modify(hi, NULL, hi->cookie->data)) != LDAP_SUCCESS) {
                 /* Falied to update email in ldap, but still
                  * updated it here.. what should we do? */
-               reply("NSMSG_LDAP_FAIL_SEND_EMAIL", ldap_err2string(rc));
+               reply(NICKSERV_LDAP_FAIL_KEY("NSMSG_LDAP_FAIL_SEND_EMAIL", rc), ldap_err2string(rc));
                return 0;
             }
         }
@@ -3850,8 +3976,8 @@ static NICKSERV_FUNC(cmd_pass)
 #ifdef WITH_LDAP
     if(nickserv_conf.ldap_enable && nickserv_conf.ldap_admin_dn && nickserv_conf.ldap_writeback) {
         int rc;
-        if((rc = ldap_do_modify(hi->handle, crypted, NULL)) != LDAP_SUCCESS) {
-             reply("NSMSG_LDAP_FAIL", ldap_err2string(rc));
+        if((rc = nickserv_ldap_modify(hi, crypted, NULL)) != LDAP_SUCCESS) {
+             reply(NICKSERV_LDAP_FAIL_KEY("NSMSG_LDAP_FAIL", rc), ldap_err2string(rc));
              return 0;
         }
     }
@@ -4334,9 +4460,9 @@ static OPTION_FUNC(opt_password)
 #ifdef WITH_LDAP
     if(nickserv_conf.ldap_enable && nickserv_conf.ldap_admin_dn && nickserv_conf.ldap_writeback) {
         int rc;
-        if((rc = ldap_do_modify(hi->handle, crypted, NULL)) != LDAP_SUCCESS) {
+        if((rc = nickserv_ldap_modify(hi, crypted, NULL)) != LDAP_SUCCESS) {
              if (!(noreply))
-                 reply("NSMSG_LDAP_FAIL", ldap_err2string(rc));
+                 reply(NICKSERV_LDAP_FAIL_KEY("NSMSG_LDAP_FAIL", rc), ldap_err2string(rc));
              return 0;
         }
     }
@@ -4400,9 +4526,9 @@ static OPTION_FUNC(opt_email)
 #ifdef WITH_LDAP
             if(nickserv_conf.ldap_enable && nickserv_conf.ldap_admin_dn && nickserv_conf.ldap_writeback) {
                 int rc;
-                if((rc = ldap_do_modify(hi->handle, NULL, argv[1])) != LDAP_SUCCESS) {
+                if((rc = nickserv_ldap_modify(hi, NULL, argv[1])) != LDAP_SUCCESS) {
                    if (!(noreply))
-                       reply("NSMSG_LDAP_FAIL", ldap_err2string(rc));
+                       reply(NICKSERV_LDAP_FAIL_KEY("NSMSG_LDAP_FAIL", rc), ldap_err2string(rc));
                    return 0;
                 }
             }
@@ -4518,7 +4644,19 @@ oper_try_set_access(struct userNode *user, struct userNode *bot, struct handle_i
         send_message(user, bot, "MSG_STUPID_ACCESS_CHANGE");
         return 0;
     }
+    if (target->opserv_level == new_level)
+        return 0;
 #ifdef WITH_LDAP
+    if(nickserv_conf.ldap_enable && *(nickserv_conf.ldap_admin_dn)
+       && (*(nickserv_conf.ldap_oper_group_dn)
+           || (*(nickserv_conf.ldap_field_oslevel) && nickserv_conf.ldap_writeback))) {
+        /* Both writes below go to the entry with the account's name. */
+        int rc = nickserv_ldap_entry_is_ours(target, "an oper level");
+        if(rc != LDAP_SUCCESS) {
+           send_message(user, bot, NICKSERV_LDAP_FAIL_KEY("NSMSG_LDAP_FAIL", rc), ldap_err2string(rc));
+           return 0;
+        }
+    }
     if(nickserv_conf.ldap_enable && *(nickserv_conf.ldap_oper_group_dn) && *(nickserv_conf.ldap_admin_dn)) {
         int rc;
         if(new_level > nickserv_conf.ldap_oper_group_level)
@@ -4533,7 +4671,7 @@ oper_try_set_access(struct userNode *user, struct userNode *bot, struct handle_i
     if(nickserv_conf.ldap_enable && *(nickserv_conf.ldap_field_oslevel) && *(nickserv_conf.ldap_admin_dn) && nickserv_conf.ldap_writeback) {
       int rc;
       if((rc = ldap_do_oslevel(target->handle, new_level, target->opserv_level)) != LDAP_SUCCESS) {
-        send_message(user, bot, "NSMSG_LDAP_FAIL", ldap_err2string(rc));
+        send_message(user, bot, NICKSERV_LDAP_FAIL_KEY("NSMSG_LDAP_FAIL", rc), ldap_err2string(rc));
         return 0;
       }
     }
@@ -4930,11 +5068,10 @@ static NICKSERV_FUNC(cmd_ounregister)
         return 0;
     }
     snprintf(reason, sizeof(reason), "%s unregistered account %s.", user->handle_info->handle, hi->handle);
-    global_message(MESSAGE_RECIPIENT_STAFF, reason);
-    if(nickserv_unregister_handle(hi, user, cmd->parent->bot))
-        return 1;
-    else
+    if(!nickserv_unregister_handle(hi, user, cmd->parent->bot))
         return 0;
+    global_message(MESSAGE_RECIPIENT_STAFF, reason);
+    return 1;
 }
 
 static NICKSERV_FUNC(cmd_status)
@@ -5154,6 +5291,12 @@ static NICKSERV_FUNC(cmd_merge)
         reply("NSMSG_CANNOT_MERGE_SELF", hi_to->handle);
         return 0;
     }
+#ifdef WITH_LDAP
+    /* hi_from's directory entry goes first, so that a failure stops the
+     * merge before anything has moved. */
+    if (!nickserv_ldap_delete_entry(hi_from, user, cmd->parent->bot))
+        return 0;
+#endif
 
     for (n=0; n<handle_merge_func_used; n++)
         handle_merge_func_list[n](user, hi_to, hi_from, handle_merge_func_list_extra[n]);
@@ -5271,10 +5414,7 @@ static NICKSERV_FUNC(cmd_merge)
                         user->handle_info->handle, hi_from->handle, hi_to->handle);
 
     /* Unregister the "from" handle. */
-    nickserv_unregister_handle(hi_from, NULL, cmd->parent->bot);
-    /* TODO: fix it so that if the ldap delete in nickserv_unregister_handle fails, 
-     * the process isn't completed.
-     */
+    nickserv_unregister_handle_local(hi_from, NULL, cmd->parent->bot);
 
     return 1;
 }
@@ -6766,7 +6906,7 @@ handle_account(struct userNode *user, const char *stamp)
                 cont = 0;
 
         /* Now try to register the handle */
-        if (cont && (hi = nickserv_register(user, user, stamp, NULL, 1))) {
+        if (cont && (hi = nickserv_register(user, user, stamp, NULL, 1, 1))) {
             created = 1;
             if(nickserv_conf.default_hostmask)
                 mask = "*@*";
