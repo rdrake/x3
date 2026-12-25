@@ -2044,6 +2044,7 @@ nickserv_delignore(struct svccmd *cmd, struct userNode *user, struct handle_info
 	    return 1;
 	}
     }
+    free(pmask);
     reply("NSMSG_DELMASK_NOT_FOUND");
     return 0;
 }
