@@ -93,7 +93,7 @@ target_triplet = @target@
 bin_PROGRAMS = x3$(EXEEXT)
 noinst_PROGRAMS = slab-read$(EXEEXT)
 EXTRA_PROGRAMS = checkdb$(EXEEXT) globtest$(EXEEXT)
-check_PROGRAMS = nsident-test$(EXEEXT)
+check_PROGRAMS = nsident-test$(EXEEXT) logmask-test$(EXEEXT)
 subdir = src
 ACLOCAL_M4 = $(top_srcdir)/aclocal.m4
 am__aclocal_m4_deps = $(top_srcdir)/configure.ac
@@ -115,6 +115,9 @@ am_globtest_OBJECTS = compat.$(OBJEXT) dict-splay.$(OBJEXT) \
 	globtest.$(OBJEXT) tools.$(OBJEXT)
 globtest_OBJECTS = $(am_globtest_OBJECTS)
 globtest_LDADD = $(LDADD)
+am_logmask_test_OBJECTS = logmask.$(OBJEXT) logmask-test.$(OBJEXT)
+logmask_test_OBJECTS = $(am_logmask_test_OBJECTS)
+logmask_test_DEPENDENCIES =
 am_nsident_test_OBJECTS = nsident.$(OBJEXT) nsident-test.$(OBJEXT)
 nsident_test_OBJECTS = $(am_nsident_test_OBJECTS)
 nsident_test_LDADD = $(LDADD)
@@ -126,12 +129,12 @@ am_x3_OBJECTS = base64.$(OBJEXT) chanserv.$(OBJEXT) compat.$(OBJEXT) \
 	getopt.$(OBJEXT) getopt1.$(OBJEXT) gline.$(OBJEXT) \
 	global.$(OBJEXT) hash.$(OBJEXT) heap.$(OBJEXT) \
 	helpfile.$(OBJEXT) ioset.$(OBJEXT) log.$(OBJEXT) \
-	main.$(OBJEXT) math.$(OBJEXT) md5.$(OBJEXT) modcmd.$(OBJEXT) \
-	modules.$(OBJEXT) nickserv.$(OBJEXT) nsident.$(OBJEXT) \
-	opserv.$(OBJEXT) policer.$(OBJEXT) recdb.$(OBJEXT) \
-	sar.$(OBJEXT) saxdb.$(OBJEXT) spamserv.$(OBJEXT) \
-	shun.$(OBJEXT) timeq.$(OBJEXT) tools.$(OBJEXT) \
-	x3ldap.$(OBJEXT) version.$(OBJEXT)
+	logmask.$(OBJEXT) main.$(OBJEXT) math.$(OBJEXT) md5.$(OBJEXT) \
+	modcmd.$(OBJEXT) modules.$(OBJEXT) nickserv.$(OBJEXT) \
+	nsident.$(OBJEXT) opserv.$(OBJEXT) policer.$(OBJEXT) \
+	recdb.$(OBJEXT) sar.$(OBJEXT) saxdb.$(OBJEXT) \
+	spamserv.$(OBJEXT) shun.$(OBJEXT) timeq.$(OBJEXT) \
+	tools.$(OBJEXT) x3ldap.$(OBJEXT) version.$(OBJEXT)
 x3_OBJECTS = $(am_x3_OBJECTS)
 AM_V_P = $(am__v_P_@AM_V@)
 am__v_P_ = $(am__v_P_@AM_DEFAULT_V@)
@@ -159,7 +162,8 @@ am__depfiles_remade = ./$(DEPDIR)/alloc-slab.Po \
 	./$(DEPDIR)/heap.Po ./$(DEPDIR)/helpfile.Po \
 	./$(DEPDIR)/ioset-epoll.Po ./$(DEPDIR)/ioset-kevent.Po \
 	./$(DEPDIR)/ioset-select.Po ./$(DEPDIR)/ioset.Po \
-	./$(DEPDIR)/log.Po ./$(DEPDIR)/mail-common.Po \
+	./$(DEPDIR)/log.Po ./$(DEPDIR)/logmask-test.Po \
+	./$(DEPDIR)/logmask.Po ./$(DEPDIR)/mail-common.Po \
 	./$(DEPDIR)/mail-sendmail.Po ./$(DEPDIR)/main-common.Po \
 	./$(DEPDIR)/main.Po ./$(DEPDIR)/math.Po ./$(DEPDIR)/md5.Po \
 	./$(DEPDIR)/mod-blacklist.Po ./$(DEPDIR)/mod-helpserv.Po \
@@ -190,11 +194,11 @@ am__v_CCLD_ = $(am__v_CCLD_@AM_DEFAULT_V@)
 am__v_CCLD_0 = @echo "  CCLD    " $@;
 am__v_CCLD_1 = 
 SOURCES = $(checkdb_SOURCES) $(globtest_SOURCES) \
-	$(nsident_test_SOURCES) $(slab_read_SOURCES) $(x3_SOURCES) \
-	$(EXTRA_x3_SOURCES)
+	$(logmask_test_SOURCES) $(nsident_test_SOURCES) \
+	$(slab_read_SOURCES) $(x3_SOURCES) $(EXTRA_x3_SOURCES)
 DIST_SOURCES = $(checkdb_SOURCES) $(globtest_SOURCES) \
-	$(nsident_test_SOURCES) $(slab_read_SOURCES) $(x3_SOURCES) \
-	$(EXTRA_x3_SOURCES)
+	$(logmask_test_SOURCES) $(nsident_test_SOURCES) \
+	$(slab_read_SOURCES) $(x3_SOURCES) $(EXTRA_x3_SOURCES)
 am__can_run_installinfo = \
   case $$AM_UPDATE_INFO_DIR in \
     n|no|NO) false;; \
@@ -349,6 +353,7 @@ noinst_DATA = \
 	saxdb.help \
 	mail.help \
 	spamserv.help \
+	version.c.SH \
 	mod-sockcheck.help \
 	mod-helpserv.help \
 	mod-memoserv.help \
@@ -397,6 +402,7 @@ x3_SOURCES = \
 	helpfile.c helpfile.h \
 	ioset.c ioset.h ioset-impl.h \
 	log.c log.h \
+	logmask.c logmask.h \
 	mail.h \
 	main.c common.h \
 	math.c \
@@ -421,6 +427,8 @@ checkdb_SOURCES = checkdb.c common.h compat.c compat.h dict-splay.c dict.h recdb
 globtest_SOURCES = common.h compat.c compat.h dict-splay.c dict.h globtest.c tools.c
 slab_read_SOURCES = slab-read.c
 nsident_test_SOURCES = nsident.c nsident.h nsident-test.c
+logmask_test_SOURCES = logmask.c logmask.h logmask-test.c
+logmask_test_LDADD = 
 all: config.h
 	$(MAKE) $(AM_MAKEFLAGS) all-am
 
@@ -527,6 +535,10 @@ globtest$(EXEEXT): $(globtest_OBJECTS) $(globtest_DEPENDENCIES) $(EXTRA_globtest
 	@rm -f globtest$(EXEEXT)
 	$(AM_V_CCLD)$(LINK) $(globtest_OBJECTS) $(globtest_LDADD) $(LIBS)
 
+logmask-test$(EXEEXT): $(logmask_test_OBJECTS) $(logmask_test_DEPENDENCIES) $(EXTRA_logmask_test_DEPENDENCIES) 
+	@rm -f logmask-test$(EXEEXT)
+	$(AM_V_CCLD)$(LINK) $(logmask_test_OBJECTS) $(logmask_test_LDADD) $(LIBS)
+
 nsident-test$(EXEEXT): $(nsident_test_OBJECTS) $(nsident_test_DEPENDENCIES) $(EXTRA_nsident_test_DEPENDENCIES) 
 	@rm -f nsident-test$(EXEEXT)
 	$(AM_V_CCLD)$(LINK) $(nsident_test_OBJECTS) $(nsident_test_LDADD) $(LIBS)
@@ -567,6 +579,8 @@ distclean-compile:
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/ioset-select.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/ioset.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/log.Po@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/logmask-test.Po@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/logmask.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/mail-common.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/mail-sendmail.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/main-common.Po@am__quote@ # am--include-marker
@@ -773,6 +787,8 @@ distclean: distclean-am
 	-rm -f ./$(DEPDIR)/ioset-select.Po
 	-rm -f ./$(DEPDIR)/ioset.Po
 	-rm -f ./$(DEPDIR)/log.Po
+	-rm -f ./$(DEPDIR)/logmask-test.Po
+	-rm -f ./$(DEPDIR)/logmask.Po
 	-rm -f ./$(DEPDIR)/mail-common.Po
 	-rm -f ./$(DEPDIR)/mail-sendmail.Po
 	-rm -f ./$(DEPDIR)/main-common.Po
@@ -874,6 +890,8 @@ maintainer-clean: maintainer-clean-am
 	-rm -f ./$(DEPDIR)/ioset-select.Po
 	-rm -f ./$(DEPDIR)/ioset.Po
 	-rm -f ./$(DEPDIR)/log.Po
+	-rm -f ./$(DEPDIR)/logmask-test.Po
+	-rm -f ./$(DEPDIR)/logmask.Po
 	-rm -f ./$(DEPDIR)/mail-common.Po
 	-rm -f ./$(DEPDIR)/mail-sendmail.Po
 	-rm -f ./$(DEPDIR)/main-common.Po
@@ -945,8 +963,9 @@ uninstall-am: uninstall-binPROGRAMS
 .PRECIOUS: Makefile
 
 
-check-local: nsident-test
+check-local: nsident-test logmask-test
 	./nsident-test
+	./logmask-test
 
 version.c: version.c.SH
 	${SHELL} ${srcdir}/version.c.SH

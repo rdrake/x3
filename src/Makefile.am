@@ -67,6 +67,7 @@ x3_SOURCES = \
 	helpfile.c helpfile.h \
 	ioset.c ioset.h ioset-impl.h \
 	log.c log.h \
+	logmask.c logmask.h \
 	mail.h \
 	main.c common.h \
 	math.c \
@@ -91,12 +92,16 @@ checkdb_SOURCES = checkdb.c common.h compat.c compat.h dict-splay.c dict.h recdb
 globtest_SOURCES = common.h compat.c compat.h dict-splay.c dict.h globtest.c tools.c
 slab_read_SOURCES = slab-read.c
 
-# The pure rules behind binding a handle to an identity (nsident.c).
-check_PROGRAMS = nsident-test
+# The pure rules behind binding a handle to an identity (nsident.c), and
+# what logmask.c hides in logged protocol lines.
+check_PROGRAMS = nsident-test logmask-test
 nsident_test_SOURCES = nsident.c nsident.h nsident-test.c
+logmask_test_SOURCES = logmask.c logmask.h logmask-test.c
+logmask_test_LDADD =
 
-check-local: nsident-test
+check-local: nsident-test logmask-test
 	./nsident-test
+	./logmask-test
 
 version.c: version.c.SH
 	${SHELL} ${srcdir}/version.c.SH
