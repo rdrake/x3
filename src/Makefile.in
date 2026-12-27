@@ -93,8 +93,7 @@ target_triplet = @target@
 bin_PROGRAMS = x3$(EXEEXT)
 noinst_PROGRAMS = slab-read$(EXEEXT)
 EXTRA_PROGRAMS = checkdb$(EXEEXT) globtest$(EXEEXT)
-check_PROGRAMS = x3kc-test$(EXEEXT)
-TESTS = x3kc-test$(EXEEXT)
+check_PROGRAMS = x3kc-test$(EXEEXT) logmask-test$(EXEEXT)
 subdir = src
 ACLOCAL_M4 = $(top_srcdir)/aclocal.m4
 am__aclocal_m4_deps = $(top_srcdir)/configure.ac
@@ -116,6 +115,9 @@ am_globtest_OBJECTS = compat.$(OBJEXT) dict-splay.$(OBJEXT) \
 	globtest.$(OBJEXT) tools.$(OBJEXT)
 globtest_OBJECTS = $(am_globtest_OBJECTS)
 globtest_LDADD = $(LDADD)
+am_logmask_test_OBJECTS = logmask.$(OBJEXT) logmask-test.$(OBJEXT)
+logmask_test_OBJECTS = $(am_logmask_test_OBJECTS)
+logmask_test_DEPENDENCIES =
 am_slab_read_OBJECTS = slab-read.$(OBJEXT)
 slab_read_OBJECTS = $(am_slab_read_OBJECTS)
 slab_read_LDADD = $(LDADD)
@@ -124,12 +126,12 @@ am_x3_OBJECTS = base64.$(OBJEXT) chanserv.$(OBJEXT) compat.$(OBJEXT) \
 	getopt.$(OBJEXT) getopt1.$(OBJEXT) gline.$(OBJEXT) \
 	global.$(OBJEXT) hash.$(OBJEXT) heap.$(OBJEXT) \
 	helpfile.$(OBJEXT) ioset.$(OBJEXT) kcid.$(OBJEXT) \
-	log.$(OBJEXT) main.$(OBJEXT) math.$(OBJEXT) md5.$(OBJEXT) \
-	modcmd.$(OBJEXT) modules.$(OBJEXT) nickserv.$(OBJEXT) \
-	opserv.$(OBJEXT) policer.$(OBJEXT) recdb.$(OBJEXT) \
-	sar.$(OBJEXT) saxdb.$(OBJEXT) spamserv.$(OBJEXT) \
-	shun.$(OBJEXT) timeq.$(OBJEXT) tools.$(OBJEXT) \
-	x3ldap.$(OBJEXT) version.$(OBJEXT)
+	log.$(OBJEXT) logmask.$(OBJEXT) main.$(OBJEXT) math.$(OBJEXT) \
+	md5.$(OBJEXT) modcmd.$(OBJEXT) modules.$(OBJEXT) \
+	nickserv.$(OBJEXT) opserv.$(OBJEXT) policer.$(OBJEXT) \
+	recdb.$(OBJEXT) sar.$(OBJEXT) saxdb.$(OBJEXT) \
+	spamserv.$(OBJEXT) shun.$(OBJEXT) timeq.$(OBJEXT) \
+	tools.$(OBJEXT) x3ldap.$(OBJEXT) version.$(OBJEXT)
 am__dirstamp = $(am__leading_dot)dirstamp
 x3_OBJECTS = $(am_x3_OBJECTS)
 am_x3kc_test_OBJECTS = x3kc-test.$(OBJEXT) kcid.$(OBJEXT) \
@@ -163,6 +165,7 @@ am__depfiles_remade = ./$(DEPDIR)/alloc-slab.Po \
 	./$(DEPDIR)/ioset-epoll.Po ./$(DEPDIR)/ioset-kevent.Po \
 	./$(DEPDIR)/ioset-select.Po ./$(DEPDIR)/ioset.Po \
 	./$(DEPDIR)/kcid.Po ./$(DEPDIR)/log.Po \
+	./$(DEPDIR)/logmask-test.Po ./$(DEPDIR)/logmask.Po \
 	./$(DEPDIR)/mail-common.Po ./$(DEPDIR)/mail-sendmail.Po \
 	./$(DEPDIR)/main-common.Po ./$(DEPDIR)/main.Po \
 	./$(DEPDIR)/math.Po ./$(DEPDIR)/md5.Po \
@@ -198,11 +201,12 @@ AM_V_CCLD = $(am__v_CCLD_@AM_V@)
 am__v_CCLD_ = $(am__v_CCLD_@AM_DEFAULT_V@)
 am__v_CCLD_0 = @echo "  CCLD    " $@;
 am__v_CCLD_1 = 
-SOURCES = $(checkdb_SOURCES) $(globtest_SOURCES) $(slab_read_SOURCES) \
-	$(x3_SOURCES) $(EXTRA_x3_SOURCES) $(x3kc_test_SOURCES)
+SOURCES = $(checkdb_SOURCES) $(globtest_SOURCES) \
+	$(logmask_test_SOURCES) $(slab_read_SOURCES) $(x3_SOURCES) \
+	$(EXTRA_x3_SOURCES) $(x3kc_test_SOURCES)
 DIST_SOURCES = $(checkdb_SOURCES) $(globtest_SOURCES) \
-	$(slab_read_SOURCES) $(x3_SOURCES) $(EXTRA_x3_SOURCES) \
-	$(x3kc_test_SOURCES)
+	$(logmask_test_SOURCES) $(slab_read_SOURCES) $(x3_SOURCES) \
+	$(EXTRA_x3_SOURCES) $(x3kc_test_SOURCES)
 am__can_run_installinfo = \
   case $$AM_UPDATE_INFO_DIR in \
     n|no|NO) false;; \
@@ -371,6 +375,7 @@ top_builddir = @top_builddir@
 top_srcdir = @top_srcdir@
 AUTOMAKE_OPTIONS = subdir-objects serial-tests
 AM_CPPFLAGS = @RX_INCLUDES@ -I$(srcdir) -DSYSCONFDIR=\"@sysconfdir@\" -DPKGDATADIR=\"@datadir@/x3\" -DLOCALSTATEDIR=\"@localstatedir@/x3\"
+TESTS = $(check_PROGRAMS)
 noinst_DATA = \
 	chanserv.help \
 	global.help \
@@ -445,6 +450,7 @@ x3_SOURCES = \
 	ioset.c ioset.h ioset-impl.h \
 	kcid.c kcid.h \
 	log.c log.h \
+	logmask.c logmask.h \
 	mail.h \
 	main.c common.h \
 	math.c \
@@ -468,6 +474,10 @@ checkdb_SOURCES = checkdb.c common.h compat.c compat.h dict-splay.c dict.h recdb
 x3kc_test_SOURCES = x3kc-test.c kcid.c kcid.h x3kc_pure.c x3kc_pure.h x3kc.h
 globtest_SOURCES = common.h compat.c compat.h dict-splay.c dict.h globtest.c tools.c
 slab_read_SOURCES = slab-read.c
+
+# What logmask.c hides in logged protocol lines.
+logmask_test_SOURCES = logmask.c logmask.h logmask-test.c
+logmask_test_LDADD = 
 
 # src/kc/ is the ircd's Keycloak client, copied verbatim (kc/SOURCE).  It
 # may not include an X3 header; tools/check-kc.sh enforces that before
@@ -580,6 +590,10 @@ globtest$(EXEEXT): $(globtest_OBJECTS) $(globtest_DEPENDENCIES) $(EXTRA_globtest
 	@rm -f globtest$(EXEEXT)
 	$(AM_V_CCLD)$(LINK) $(globtest_OBJECTS) $(globtest_LDADD) $(LIBS)
 
+logmask-test$(EXEEXT): $(logmask_test_OBJECTS) $(logmask_test_DEPENDENCIES) $(EXTRA_logmask_test_DEPENDENCIES) 
+	@rm -f logmask-test$(EXEEXT)
+	$(AM_V_CCLD)$(LINK) $(logmask_test_OBJECTS) $(logmask_test_LDADD) $(LIBS)
+
 slab-read$(EXEEXT): $(slab_read_OBJECTS) $(slab_read_DEPENDENCIES) $(EXTRA_slab_read_DEPENDENCIES) 
 	@rm -f slab-read$(EXEEXT)
 	$(AM_V_CCLD)$(LINK) $(slab_read_OBJECTS) $(slab_read_LDADD) $(LIBS)
@@ -638,6 +652,8 @@ distclean-compile:
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/ioset.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/kcid.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/log.Po@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/logmask-test.Po@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/logmask.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/mail-common.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/mail-sendmail.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/main-common.Po@am__quote@ # am--include-marker
@@ -956,6 +972,8 @@ distclean: distclean-am
 	-rm -f ./$(DEPDIR)/ioset.Po
 	-rm -f ./$(DEPDIR)/kcid.Po
 	-rm -f ./$(DEPDIR)/log.Po
+	-rm -f ./$(DEPDIR)/logmask-test.Po
+	-rm -f ./$(DEPDIR)/logmask.Po
 	-rm -f ./$(DEPDIR)/mail-common.Po
 	-rm -f ./$(DEPDIR)/mail-sendmail.Po
 	-rm -f ./$(DEPDIR)/main-common.Po
@@ -1068,6 +1086,8 @@ maintainer-clean: maintainer-clean-am
 	-rm -f ./$(DEPDIR)/ioset.Po
 	-rm -f ./$(DEPDIR)/kcid.Po
 	-rm -f ./$(DEPDIR)/log.Po
+	-rm -f ./$(DEPDIR)/logmask-test.Po
+	-rm -f ./$(DEPDIR)/logmask.Po
 	-rm -f ./$(DEPDIR)/mail-common.Po
 	-rm -f ./$(DEPDIR)/mail-sendmail.Po
 	-rm -f ./$(DEPDIR)/main-common.Po

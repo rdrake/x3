@@ -12,8 +12,8 @@ noinst_PROGRAMS = slab-read
 EXTRA_PROGRAMS = checkdb globtest
 # The Keycloak backend's standalone asserts (built with or without
 # Keycloak; the Keycloak parts only with it): make check.
-check_PROGRAMS = x3kc-test
-TESTS = x3kc-test
+check_PROGRAMS = x3kc-test logmask-test
+TESTS = $(check_PROGRAMS)
 noinst_DATA = \
 	chanserv.help \
 	global.help \
@@ -89,6 +89,7 @@ x3_SOURCES = \
 	ioset.c ioset.h ioset-impl.h \
 	kcid.c kcid.h \
 	log.c log.h \
+	logmask.c logmask.h \
 	mail.h \
 	main.c common.h \
 	math.c \
@@ -112,6 +113,10 @@ checkdb_SOURCES = checkdb.c common.h compat.c compat.h dict-splay.c dict.h recdb
 x3kc_test_SOURCES = x3kc-test.c kcid.c kcid.h x3kc_pure.c x3kc_pure.h x3kc.h
 globtest_SOURCES = common.h compat.c compat.h dict-splay.c dict.h globtest.c tools.c
 slab_read_SOURCES = slab-read.c
+
+# What logmask.c hides in logged protocol lines.
+logmask_test_SOURCES = logmask.c logmask.h logmask-test.c
+logmask_test_LDADD =
 
 # src/kc/ is the ircd's Keycloak client, copied verbatim (kc/SOURCE).  It
 # may not include an X3 header; tools/check-kc.sh enforces that before
