@@ -10,8 +10,7 @@ PY_LIBS = @PY_LIBS@
 bin_PROGRAMS = x3
 noinst_PROGRAMS = slab-read
 EXTRA_PROGRAMS = checkdb globtest
-# The Keycloak backend's standalone asserts (built with or without
-# Keycloak; the Keycloak parts only with it): make check.
+# Standalone tests, run by make check.
 check_PROGRAMS = x3kc-test logmask-test nsident-test
 TESTS = $(check_PROGRAMS)
 noinst_DATA = \

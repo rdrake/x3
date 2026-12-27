@@ -3825,8 +3825,8 @@ loc_auth_checks(struct handle_info *hi, const char *userhost)
  *
  * called by nefariouses enhanced AC login-on-connect code
  *
- * This is loc_auth() as it was, minus the checks after the password
- * (loc_auth_checks()).  loc_auth_async() runs it for every login that
+ * Password or fingerprint, then loc_auth_checks() and, for a directory
+ * login, whether the entry is the account's.  loc_auth_async() runs it for every login that
  * does not ask Keycloak; in Keycloak mode only without a password, so the
  * stored hash is never consulted there.
  */
@@ -6127,8 +6127,6 @@ oper_try_set_access(struct userNode *user, struct userNode *bot, struct handle_i
             send_message(user, bot, "NSMSG_KC_UNBOUND", target->handle);
     }
 #endif
-    if (target->opserv_level == new_level)
-        return 0;
 #ifdef WITH_LDAP
     if(nickserv_conf.ldap_enable && *(nickserv_conf.ldap_admin_dn)
        && (*(nickserv_conf.ldap_oper_group_dn)
