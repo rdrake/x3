@@ -93,7 +93,8 @@ target_triplet = @target@
 bin_PROGRAMS = x3$(EXEEXT)
 noinst_PROGRAMS = slab-read$(EXEEXT)
 EXTRA_PROGRAMS = checkdb$(EXEEXT) globtest$(EXEEXT)
-check_PROGRAMS = x3kc-test$(EXEEXT) logmask-test$(EXEEXT)
+check_PROGRAMS = x3kc-test$(EXEEXT) logmask-test$(EXEEXT) \
+	nsident-test$(EXEEXT)
 subdir = src
 ACLOCAL_M4 = $(top_srcdir)/aclocal.m4
 am__aclocal_m4_deps = $(top_srcdir)/configure.ac
@@ -118,6 +119,9 @@ globtest_LDADD = $(LDADD)
 am_logmask_test_OBJECTS = logmask.$(OBJEXT) logmask-test.$(OBJEXT)
 logmask_test_OBJECTS = $(am_logmask_test_OBJECTS)
 logmask_test_DEPENDENCIES =
+am_nsident_test_OBJECTS = nsident.$(OBJEXT) nsident-test.$(OBJEXT)
+nsident_test_OBJECTS = $(am_nsident_test_OBJECTS)
+nsident_test_LDADD = $(LDADD)
 am_slab_read_OBJECTS = slab-read.$(OBJEXT)
 slab_read_OBJECTS = $(am_slab_read_OBJECTS)
 slab_read_LDADD = $(LDADD)
@@ -128,10 +132,11 @@ am_x3_OBJECTS = base64.$(OBJEXT) chanserv.$(OBJEXT) compat.$(OBJEXT) \
 	helpfile.$(OBJEXT) ioset.$(OBJEXT) kcid.$(OBJEXT) \
 	log.$(OBJEXT) logmask.$(OBJEXT) main.$(OBJEXT) math.$(OBJEXT) \
 	md5.$(OBJEXT) modcmd.$(OBJEXT) modules.$(OBJEXT) \
-	nickserv.$(OBJEXT) opserv.$(OBJEXT) policer.$(OBJEXT) \
-	recdb.$(OBJEXT) sar.$(OBJEXT) saxdb.$(OBJEXT) \
-	spamserv.$(OBJEXT) shun.$(OBJEXT) timeq.$(OBJEXT) \
-	tools.$(OBJEXT) x3ldap.$(OBJEXT) version.$(OBJEXT)
+	nickserv.$(OBJEXT) nsident.$(OBJEXT) opserv.$(OBJEXT) \
+	policer.$(OBJEXT) recdb.$(OBJEXT) sar.$(OBJEXT) \
+	saxdb.$(OBJEXT) spamserv.$(OBJEXT) shun.$(OBJEXT) \
+	timeq.$(OBJEXT) tools.$(OBJEXT) x3ldap.$(OBJEXT) \
+	version.$(OBJEXT)
 am__dirstamp = $(am__leading_dot)dirstamp
 x3_OBJECTS = $(am_x3_OBJECTS)
 am_x3kc_test_OBJECTS = x3kc-test.$(OBJEXT) kcid.$(OBJEXT) \
@@ -175,6 +180,7 @@ am__depfiles_remade = ./$(DEPDIR)/alloc-slab.Po \
 	./$(DEPDIR)/mod-sockcheck.Po ./$(DEPDIR)/mod-track.Po \
 	./$(DEPDIR)/mod-webtv.Po ./$(DEPDIR)/modcmd.Po \
 	./$(DEPDIR)/modules.Po ./$(DEPDIR)/nickserv.Po \
+	./$(DEPDIR)/nsident-test.Po ./$(DEPDIR)/nsident.Po \
 	./$(DEPDIR)/opserv.Po ./$(DEPDIR)/policer.Po \
 	./$(DEPDIR)/proto-common.Po ./$(DEPDIR)/proto-p10.Po \
 	./$(DEPDIR)/recdb.Po ./$(DEPDIR)/sar.Po ./$(DEPDIR)/saxdb.Po \
@@ -202,11 +208,13 @@ am__v_CCLD_ = $(am__v_CCLD_@AM_DEFAULT_V@)
 am__v_CCLD_0 = @echo "  CCLD    " $@;
 am__v_CCLD_1 = 
 SOURCES = $(checkdb_SOURCES) $(globtest_SOURCES) \
-	$(logmask_test_SOURCES) $(slab_read_SOURCES) $(x3_SOURCES) \
-	$(EXTRA_x3_SOURCES) $(x3kc_test_SOURCES)
+	$(logmask_test_SOURCES) $(nsident_test_SOURCES) \
+	$(slab_read_SOURCES) $(x3_SOURCES) $(EXTRA_x3_SOURCES) \
+	$(x3kc_test_SOURCES)
 DIST_SOURCES = $(checkdb_SOURCES) $(globtest_SOURCES) \
-	$(logmask_test_SOURCES) $(slab_read_SOURCES) $(x3_SOURCES) \
-	$(EXTRA_x3_SOURCES) $(x3kc_test_SOURCES)
+	$(logmask_test_SOURCES) $(nsident_test_SOURCES) \
+	$(slab_read_SOURCES) $(x3_SOURCES) $(EXTRA_x3_SOURCES) \
+	$(x3kc_test_SOURCES)
 am__can_run_installinfo = \
   case $$AM_UPDATE_INFO_DIR in \
     n|no|NO) false;; \
@@ -458,6 +466,7 @@ x3_SOURCES = \
 	modcmd.c modcmd.h \
 	modules.c modules.h \
 	nickserv.c nickserv.h \
+	nsident.c nsident.h \
 	opserv.c opserv.h \
 	policer.c policer.h \
 	proto.h \
@@ -484,6 +493,9 @@ logmask_test_LDADD =
 # anything is compiled (BUILT_SOURCES is made first).  With an ircd checkout
 # as its argument the same script also checks the copy has not drifted.
 BUILT_SOURCES = check-kc
+
+# The pure rules behind binding a handle to an identity (nsident.c).
+nsident_test_SOURCES = nsident.c nsident.h nsident-test.c
 all: $(BUILT_SOURCES) config.h
 	$(MAKE) $(AM_MAKEFLAGS) all-am
 
@@ -594,6 +606,10 @@ logmask-test$(EXEEXT): $(logmask_test_OBJECTS) $(logmask_test_DEPENDENCIES) $(EX
 	@rm -f logmask-test$(EXEEXT)
 	$(AM_V_CCLD)$(LINK) $(logmask_test_OBJECTS) $(logmask_test_LDADD) $(LIBS)
 
+nsident-test$(EXEEXT): $(nsident_test_OBJECTS) $(nsident_test_DEPENDENCIES) $(EXTRA_nsident_test_DEPENDENCIES) 
+	@rm -f nsident-test$(EXEEXT)
+	$(AM_V_CCLD)$(LINK) $(nsident_test_OBJECTS) $(nsident_test_LDADD) $(LIBS)
+
 slab-read$(EXEEXT): $(slab_read_OBJECTS) $(slab_read_DEPENDENCIES) $(EXTRA_slab_read_DEPENDENCIES) 
 	@rm -f slab-read$(EXEEXT)
 	$(AM_V_CCLD)$(LINK) $(slab_read_OBJECTS) $(slab_read_LDADD) $(LIBS)
@@ -672,6 +688,8 @@ distclean-compile:
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/modcmd.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/modules.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/nickserv.Po@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/nsident-test.Po@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/nsident.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/opserv.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/policer.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/proto-common.Po@am__quote@ # am--include-marker
@@ -992,6 +1010,8 @@ distclean: distclean-am
 	-rm -f ./$(DEPDIR)/modcmd.Po
 	-rm -f ./$(DEPDIR)/modules.Po
 	-rm -f ./$(DEPDIR)/nickserv.Po
+	-rm -f ./$(DEPDIR)/nsident-test.Po
+	-rm -f ./$(DEPDIR)/nsident.Po
 	-rm -f ./$(DEPDIR)/opserv.Po
 	-rm -f ./$(DEPDIR)/policer.Po
 	-rm -f ./$(DEPDIR)/proto-common.Po
@@ -1106,6 +1126,8 @@ maintainer-clean: maintainer-clean-am
 	-rm -f ./$(DEPDIR)/modcmd.Po
 	-rm -f ./$(DEPDIR)/modules.Po
 	-rm -f ./$(DEPDIR)/nickserv.Po
+	-rm -f ./$(DEPDIR)/nsident-test.Po
+	-rm -f ./$(DEPDIR)/nsident.Po
 	-rm -f ./$(DEPDIR)/opserv.Po
 	-rm -f ./$(DEPDIR)/policer.Po
 	-rm -f ./$(DEPDIR)/proto-common.Po

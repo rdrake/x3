@@ -30,6 +30,7 @@ src/version.c
 src/config.h
 src/x3
 src/x3kc-test
+src/nsident-test
 src/*.orig
 x3
 *~

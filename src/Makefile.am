@@ -12,7 +12,7 @@ noinst_PROGRAMS = slab-read
 EXTRA_PROGRAMS = checkdb globtest
 # The Keycloak backend's standalone asserts (built with or without
 # Keycloak; the Keycloak parts only with it): make check.
-check_PROGRAMS = x3kc-test logmask-test
+check_PROGRAMS = x3kc-test logmask-test nsident-test
 TESTS = $(check_PROGRAMS)
 noinst_DATA = \
 	chanserv.help \
@@ -97,6 +97,7 @@ x3_SOURCES = \
 	modcmd.c modcmd.h \
 	modules.c modules.h \
 	nickserv.c nickserv.h \
+	nsident.c nsident.h \
 	opserv.c opserv.h \
 	policer.c policer.h \
 	proto.h \
@@ -125,6 +126,9 @@ logmask_test_LDADD =
 BUILT_SOURCES = check-kc
 check-kc:
 	@$(SHELL) $(top_srcdir)/tools/check-kc.sh
+
+# The pure rules behind binding a handle to an identity (nsident.c).
+nsident_test_SOURCES = nsident.c nsident.h nsident-test.c
 
 version.c: version.c.SH
 	${SHELL} ${srcdir}/version.c.SH
